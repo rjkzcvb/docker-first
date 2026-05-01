@@ -1,43 +1,52 @@
 const express = require('express');
-const cors = require('cors');
 const { Pool } = require('pg');
+const cors = require('cors');
+
 const app = express();
+const PORT = process.env.PORT || 3000;
 
-app.use(express.json());
-app.use(cors());
-
+// Настройка подключения к БД
 const pool = new Pool({
-  user: process.env.DB_USER || 'postgres',
-  host: process.env.DB_HOST || 'localhost',
-  database: process.env.DB_NAME || 'crm_db',
-  password: process.env.DB_PASSWORD || 'password',
-  port: process.env.DB_PORT || 5432,
+    host: process.env.DB_HOST || 'database',
+    port: process.env.DB_PORT || 5432,
+    user: process.env.DB_USER || 'postgres',
+    password: process.env.DB_PASSWORD || 'postgres123',
+    database: process.env.DB_NAME || 'customer_db',
 });
 
-app.get('/api/clients', async (req, res) => {
-  try {
-    const result = await pool.query('SELECT * FROM clients');
-    res.json(result.rows);
-  } catch (err) {
-    console.error(err);
-    res.status(500).json({ error: 'Database error' });
-  }
+app.use(cors());
+app.use(express.json());
+
+app.get('/health', (req, res) => {
+    res.json({ status: 'ok', timestamp: new Date().toISOString() });
 });
 
-app.post('/api/clients', async (req, res) => {
-  const { name, email, phone, company } = req.body;
-  try {
-    const result = await pool.query(
-      'INSERT INTO clients (name, email, phone, company) VALUES ($1, $2, $3, $4) RETURNING *',
-      [name, email, phone, company]
-    );
-    res.status(201).json(result.rows[0]);
-  } catch (err) {
-    console.error(err);
-    res.status(500).json({ error: 'Database error' });
-  }
+app.get('/api/customers', async (req, res) => {
+    try {
+        const result = await pool.query('SELECT * FROM customers ORDER BY id');
+        res.json(result.rows);
+    } catch (err) {
+        console.error(err);
+        res.status(500).json({ error: err.message });
+    }
 });
 
-app.listen(3001, () => {
-  console.log('Backend running on http://localhost:3001');
+app.post('/api/customers', async (req, res) => {
+    try {
+        const { name, email, phone, address } = req.body;
+        const result = await pool.query(
+            'INSERT INTO customers (name, email, phone, address) VALUES ($1, $2, $3, $4) RETURNING id',
+            [name, email, phone, address]
+        );
+        res.status(201).json({ id: result.rows[0].id });
+    } catch (err) {
+        console.error(err);
+        res.status(500).json({ error: err.message });
+    }
+});
+
+// ВАЖНО: слушаем на 0.0.0.0, а не на localhost!
+app.listen(PORT, '0.0.0.0', () => {
+    console.log(`✅ Backend running on http://0.0.0.0:${PORT}`);
+    console.log(`✅ Health check: http://localhost:${PORT}/health`);
 });
